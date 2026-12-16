@@ -6,6 +6,20 @@
 
 ## *Curso: Data Analytics*
 
+
+## Entorno de desarrollo y artefactos SQL
+
+Abrí el repositorio en VS Code y elegí **Dev Containers: Reopen in Container**. El entorno trae .NET y PowerShell; no inicia SQL Server, no ejecuta scripts contra una base y no requiere credenciales para compilar.
+
+Desde el contenedor, ejecutá `bash config/compilar-dacpac.sh`. Los paquetes de esquema quedan en `bin/dacpac/`. En Windows también podés compilar cada `.sqlproj` directamente con `dotnet build <proyecto.sqlproj> -c Release`, sin instalar el motor. GitHub Actions vuelve a construir el contenedor y deja el artefacto **dacpac** en cada ejecución exitosa de **DACPAC sin motor SQL**.
+
+Para probar la publicación, descargá el DACPAC y elegí explícitamente una base nueva con SqlPackage o SQL Database Projects:
+
+- **Windows:** SQL Server Express o `(localdb)\MSSQLLocalDB` desde Windows, fuera del Dev Container. Verificá la compatibilidad del esquema con la edición elegida.
+- **Mac:** apuntá desde el cliente a una instancia de desarrollo separada. El contenedor oficial de SQL Server tiene soporte en Linux x86-64; si tu Mac es Apple Silicon, preferí un motor remoto x86-64 antes que depender de la emulación.
+
+La compilación no publica el paquete ni prueba la ejecución de scripts posdespliegue. Revisá esos scripts y el plan de publicación antes de aplicar el DACPAC a una base existente.
+
 # **Primera Entrega**
 
 ## **1\. Objetivos del Proyecto (Metodología SMART)**
