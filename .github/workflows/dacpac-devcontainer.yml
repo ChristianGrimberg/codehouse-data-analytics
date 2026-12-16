@@ -1,0 +1,57 @@
+name: DACPAC sin motor SQL
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    name: Compilar y validar los DACPAC
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Probar PowerShell y compilar en el Dev Container
+        uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
+        with:
+          push: never
+          runCmd: |
+            set -e
+            pwsh -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()'
+            dotnet --version
+            bash config/compilar-dacpac.sh
+
+      - name: Verificar los paquetes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          expected = {f"{project.stem}.dacpac" for project in Path("Modules").glob("*/*.sqlproj")}
+          artifacts = list(Path("bin/dacpac").glob("*.dacpac"))
+          received = {artifact.name for artifact in artifacts}
+          if not expected or expected != received:
+              raise SystemExit(f"DACPAC esperados: {sorted(expected)}; generados: {sorted(received)}")
+          for artifact in artifacts:
+              with ZipFile(artifact) as package:
+                  if package.testzip() is not None or "model.xml" not in package.namelist():
+                      raise SystemExit(f"DACPAC inválido: {artifact.name}")
+              print(f"DACPAC verificado: {artifact.name}")
+          PY
+
+      - name: Guardar los DACPAC
+        uses: actions/upload-artifact@v4
+        with:
+          name: dacpac
+          path: bin/dacpac/*.dacpac
+          if-no-files-found: error
