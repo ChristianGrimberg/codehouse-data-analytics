@@ -15,6 +15,7 @@ mkdir -p "$output"
 for project in "${projects[@]}"; do
     name="$(basename "$project" .sqlproj)"
     rm -f -- "$output/$name.dacpac"
-    dotnet build "$project" --configuration Release --output "$output" --no-incremental
+    # La versión del SDK SQL del proyecto falla con el host de tareas separado de .NET 10 en Linux.
+    dotnet build "$project" --configuration Release --output "$output" --no-incremental -p:UseTaskHostFactory=false
     test -s "$output/$name.dacpac" || { echo "Falta el DACPAC de $name." >&2; exit 1; }
 done
