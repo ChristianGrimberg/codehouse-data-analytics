@@ -1,0 +1,76 @@
+name: Verify PR 6 on disposable LocalDB
+on:
+  push:
+    branches: [verify/localdb-pr-6]
+    paths: [.github/workflows/verify-localdb-pr-6.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  schema-plan:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 728db12131ec328f51e12e2f4d0fb586c8c0f0a0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dacpac
+          run-id: 50126235284
+          github-token: ${{ github.token }}
+          path: downloaded-dacpac
+      - name: Verify the real Git Bash entry point without applying SQL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Assert-Exit($operation) {
+            if ($LASTEXITCODE -ne 0) { throw "$operation failed (exit $LASTEXITCODE)." }
+          }
+          $localdb = Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue
+          if ($localdb) { $localdb = $localdb.Source } else {
+            $localdb = (Get-ChildItem "$env:ProgramFiles\Microsoft SQL Server\*\Tools\Binn\SqlLocalDB.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          }
+          if (!$localdb) { throw 'LocalDB is not installed on this image.' }
+          $gitBash = "$env:ProgramFiles\Git\bin\bash.exe"
+          if (!(Test-Path $gitBash)) { throw 'Git Bash is not installed on this image.' }
+          $package = Get-Command SqlPackage.exe -ErrorAction SilentlyContinue
+          if ($package) { $env:Path = "$(Split-Path $package.Source);$env:Path" } else {
+            $toolDir = Join-Path $env:RUNNER_TEMP 'microsoft-sqlpackage'
+            dotnet tool install microsoft.sqlpackage --version 170.6.60 --tool-path $toolDir
+            Assert-Exit 'Installing pinned Microsoft SqlPackage'
+            $env:Path = "$toolDir;$env:Path"
+          }
+          & $gitBash -c 'command -v cygpath && command -v sqlpackage.exe && sqlpackage.exe /Version'
+          Assert-Exit 'Tool preflight'
+          & $localdb create CodehouseDacpacSmoke
+          Assert-Exit 'Creating isolated LocalDB instance'
+          & $localdb start CodehouseDacpacSmoke
+          Assert-Exit 'Starting isolated LocalDB instance'
+
+          function Inventory {
+            $c = New-Object System.Data.SqlClient.SqlConnection('Server=(localdb)\CodehouseDacpacSmoke;Database=master;Integrated Security=True;TrustServerCertificate=True')
+            try {
+              $c.Open()
+              $cmd = $c.CreateCommand()
+              $cmd.CommandText = 'SELECT name FROM sys.databases ORDER BY name'
+              $r = $cmd.ExecuteReader()
+              while ($r.Read()) { $r.GetString(0) }
+              $r.Close()
+            } finally { $c.Dispose() }
+          }
+          $before = @(Inventory)
+          if ($before -contains 'Codehouse03EntregaScratch' -or $before -contains '03.Entrega') { throw 'Expected a fresh, empty instance.' }
+          $packages = @(Get-ChildItem downloaded-dacpac -Recurse -File -Filter '03.Entrega.dacpac')
+          if ($packages.Count -ne 1) { throw 'Missing or ambiguous 03.Entrega DACPAC.' }
+          New-Item -Type Directory 'local smoke' | Out-Null
+          Copy-Item $packages[0].FullName 'local smoke/03.Entrega.dacpac'
+          & $gitBash config/plan-03-entrega.sh 'local smoke/03.Entrega.dacpac' 'local smoke/03 entrega plan.sql'
+          Assert-Exit 'Generating the actual schema plan'
+          $plan = Get-Content -Raw -LiteralPath 'local smoke/03 entrega plan.sql'
+          if ([string]::IsNullOrWhiteSpace($plan) -or $plan -notmatch 'Codehouse03EntregaScratch' -or $plan -notmatch '(?i)CREATE\s+(TABLE|VIEW)') { throw 'Expected a nonempty schema plan for the scratch target.' }
+          if ($plan -match '(?i)\[03\.Entrega\]\s*\.\s*\[dbo\]|INSERT\s+(?:INTO\s+)?@Ciudades|DROP\s+DATABASE') { throw 'Unexpected legacy target, seed SQL, or database recreation.' }
+          $after = @(Inventory)
+          if (Compare-Object $before $after) { throw 'Generating the plan changed database inventory.' }
+          Write-Host 'Verified Git Bash path handling, scratch-only schema plan, no legacy seed, and unchanged database inventory.'
