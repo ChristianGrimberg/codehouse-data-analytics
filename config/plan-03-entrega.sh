@@ -40,6 +40,13 @@ MSYS2_ARG_CONV_EXCL='*' sqlpackage.exe /Action:Script \
     /p:BlockOnPossibleDataLoss=True
 
 test -s "$pending/plan.sql"
+# DacFx can emit DROP DATABASE when the target catalog does not yet exist.
+# Scan a temporary normalized copy (both UTF-8 and UTF-16) before exposing the plan.
+LC_ALL=C tr -d '\000' < "$pending/plan.sql" > "$pending/plan-check.sql"
+if LC_ALL=C grep -Eiq 'DROP[[:space:]]+DATABASE' "$pending/plan-check.sql"; then
+    echo 'Plan no guardado: contiene DROP DATABASE. Creá primero la base de prueba vacía Codehouse03EntregaScratch en CodehouseDacpacSmoke.' >&2
+    exit 2
+fi
 # noclobber protege también frente a una salida creada durante la generación.
 (set -o noclobber; cat -- "$pending/plan.sql" > "$output")
 printf 'Plan generado: %s. No se aplicó a la base.\n' "$output"
