@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 728db12131ec328f51e12e2f4d0fb586c8c0f0a0
+          ref: 8c3ed1e2f9241f4ddc6b798789b21d3ef37c74eb
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
@@ -66,14 +66,11 @@ jobs:
           if ($packages.Count -ne 1) { throw 'Missing or ambiguous 03.Entrega DACPAC.' }
           New-Item -Type Directory 'local smoke' | Out-Null
           Copy-Item $packages[0].FullName 'local smoke/03.Entrega.dacpac'
-          & $gitBash config/plan-03-entrega.sh 'local smoke/03.Entrega.dacpac' 'local smoke/03 entrega plan.sql'
-          Assert-Exit 'Generating the actual schema plan'
-          $plan = Get-Content -Raw -LiteralPath 'local smoke/03 entrega plan.sql'
-          if ([string]::IsNullOrWhiteSpace($plan) -or $plan -notmatch 'Codehouse03EntregaScratch' -or $plan -notmatch '(?i)CREATE\s+(TABLE|VIEW)') { throw 'Expected a nonempty schema plan for the scratch target.' }
-          if ($plan -match '(?i)\[03\.Entrega\]\s*\.\s*\[dbo\]|INSERT\s+(?:INTO\s+)?@Ciudades') { throw 'Unexpected legacy target or seed.' }
-          $freshDrop = $plan -match '(?i)DROP\s+DATABASE'
-          Write-Host "Fresh target DROP DATABASE token: $freshDrop"
-          if (Compare-Object $before @(Inventory)) { throw 'Generating a plan changed database inventory.' }
+          $PSNativeCommandUseErrorActionPreference = $false
+          $rejected = & $gitBash config/plan-03-entrega.sh 'local smoke/03.Entrega.dacpac' 'local smoke/03 entrega plan.sql' 2>&1
+          if ($LASTEXITCODE -ne 2 -or ($rejected -join ' ') -notmatch 'Plan no guardado: contiene DROP DATABASE' -or (Test-Path -LiteralPath 'local smoke/03 entrega plan.sql')) { throw 'A fresh catalog must be rejected without leaving a plan.' }
+          if (Compare-Object $before @(Inventory)) { throw 'Rejecting a plan changed database inventory.' }
+          Write-Host 'Missing scratch catalog correctly rejected, no output file or database change.'
 
           $c = New-Object System.Data.SqlClient.SqlConnection('Server=(localdb)\CodehouseDacpacSmoke;Database=master;Integrated Security=True;TrustServerCertificate=True')
           try {
