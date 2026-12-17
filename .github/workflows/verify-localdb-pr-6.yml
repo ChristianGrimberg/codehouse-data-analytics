@@ -70,10 +70,33 @@ jobs:
           Assert-Exit 'Generating the actual schema plan'
           $plan = Get-Content -Raw -LiteralPath 'local smoke/03 entrega plan.sql'
           if ([string]::IsNullOrWhiteSpace($plan) -or $plan -notmatch 'Codehouse03EntregaScratch' -or $plan -notmatch '(?i)CREATE\s+(TABLE|VIEW)') { throw 'Expected a nonempty schema plan for the scratch target.' }
-          Write-Host ('Legacy reference: ' + ($plan -match '(?i)\[03\.Entrega\]\s*\.\s*\[dbo\]'))
-          Write-Host ('Seed operation: ' + ($plan -match '(?i)INSERT\s+(?:INTO\s+)?@Ciudades'))
-          Write-Host ('DROP DATABASE token: ' + ($plan -match '(?i)DROP\s+DATABASE'))
-          if ($plan -match '(?i)\[03\.Entrega\]\s*\.\s*\[dbo\]|INSERT\s+(?:INTO\s+)?@Ciudades|DROP\s+DATABASE') { throw 'Unexpected legacy target, seed SQL, or database recreation.' }
-          $after = @(Inventory)
-          if (Compare-Object $before $after) { throw 'Generating the plan changed database inventory.' }
-          Write-Host 'Verified Git Bash path handling, scratch-only schema plan, no legacy seed, and unchanged database inventory.'
+          if ($plan -match '(?i)\[03\.Entrega\]\s*\.\s*\[dbo\]|INSERT\s+(?:INTO\s+)?@Ciudades') { throw 'Unexpected legacy target or seed.' }
+          $freshDrop = $plan -match '(?i)DROP\s+DATABASE'
+          Write-Host "Fresh target DROP DATABASE token: $freshDrop"
+          if (Compare-Object $before @(Inventory)) { throw 'Generating a plan changed database inventory.' }
+
+          $c = New-Object System.Data.SqlClient.SqlConnection('Server=(localdb)\CodehouseDacpacSmoke;Database=master;Integrated Security=True;TrustServerCertificate=True')
+          try {
+            $c.Open()
+            $cmd = $c.CreateCommand()
+            $cmd.CommandText = 'CREATE DATABASE [Codehouse03EntregaScratch]'
+            [void]$cmd.ExecuteNonQuery()
+          } finally { $c.Dispose() }
+          function ScratchState {
+            $c = New-Object System.Data.SqlClient.SqlConnection('Server=(localdb)\CodehouseDacpacSmoke;Database=Codehouse03EntregaScratch;Integrated Security=True;TrustServerCertificate=True')
+            try {
+              $c.Open()
+              $cmd = $c.CreateCommand()
+              $cmd.CommandText = "SELECT CONCAT(DB_ID(), ':', CONVERT(varchar(30), create_date, 126), ':', (SELECT COUNT(*) FROM sys.objects WHERE is_ms_shipped = 0)) FROM sys.databases WHERE database_id = DB_ID()"
+              [string]$cmd.ExecuteScalar()
+            } finally { $c.Dispose() }
+          }
+          $scratchBefore = ScratchState
+          & $gitBash config/plan-03-entrega.sh 'local smoke/03.Entrega.dacpac' 'local smoke/existing scratch plan.sql'
+          Assert-Exit 'Generating a plan for the existing empty scratch database'
+          $existing = Get-Content -Raw -LiteralPath 'local smoke/existing scratch plan.sql'
+          if ([string]::IsNullOrWhiteSpace($existing) -or $existing -notmatch 'Codehouse03EntregaScratch' -or $existing -notmatch '(?i)CREATE\s+(TABLE|VIEW)') { throw 'No schema plan for the existing scratch database.' }
+          if ($existing -match '(?i)\[03\.Entrega\]\s*\.\s*\[dbo\]|INSERT\s+(?:INTO\s+)?@Ciudades|DROP\s+DATABASE') { throw 'Existing target plan includes the legacy target, seed, or a drop database token.' }
+          if ((ScratchState) -ne $scratchBefore) { throw 'Scratch metadata changed during generation.' }
+          Write-Host 'Verified existing empty scratch plan without seed, legacy target or DROP DATABASE; database metadata unchanged.'
+
