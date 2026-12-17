@@ -42,7 +42,7 @@ jobs:
             Assert-Exit 'Installing pinned Microsoft SqlPackage'
             $env:Path = "$toolDir;$env:Path"
           }
-          & $gitBash -c 'command -v cygpath && command -v sqlpackage.exe && sqlpackage.exe /Version'
+          & $gitBash -c 'command -v cygpath && command -v sqlpackage.exe && MSYS2_ARG_CONV_EXCL=* sqlpackage.exe /Version'
           Assert-Exit 'Tool preflight'
           & $localdb create CodehouseDacpacSmoke
           Assert-Exit 'Creating isolated LocalDB instance'
