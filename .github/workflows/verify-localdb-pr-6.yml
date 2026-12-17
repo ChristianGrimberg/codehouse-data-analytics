@@ -70,6 +70,9 @@ jobs:
           Assert-Exit 'Generating the actual schema plan'
           $plan = Get-Content -Raw -LiteralPath 'local smoke/03 entrega plan.sql'
           if ([string]::IsNullOrWhiteSpace($plan) -or $plan -notmatch 'Codehouse03EntregaScratch' -or $plan -notmatch '(?i)CREATE\s+(TABLE|VIEW)') { throw 'Expected a nonempty schema plan for the scratch target.' }
+          Write-Host ('Legacy reference: ' + ($plan -match '(?i)\[03\.Entrega\]\s*\.\s*\[dbo\]'))
+          Write-Host ('Seed operation: ' + ($plan -match '(?i)INSERT\s+(?:INTO\s+)?@Ciudades'))
+          Write-Host ('DROP DATABASE token: ' + ($plan -match '(?i)DROP\s+DATABASE'))
           if ($plan -match '(?i)\[03\.Entrega\]\s*\.\s*\[dbo\]|INSERT\s+(?:INTO\s+)?@Ciudades|DROP\s+DATABASE') { throw 'Unexpected legacy target, seed SQL, or database recreation.' }
           $after = @(Inventory)
           if (Compare-Object $before $after) { throw 'Generating the plan changed database inventory.' }
