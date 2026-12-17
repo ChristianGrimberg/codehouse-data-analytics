@@ -20,6 +20,19 @@ Para probar la publicación, descargá el DACPAC y elegí explícitamente una ba
 
 La compilación no publica el paquete ni prueba la ejecución de scripts posdespliegue. Revisá esos scripts y el plan de publicación antes de aplicar el DACPAC a una base existente.
 
+### Primera revisión de `03.Entrega` (solo esquema)
+
+El [script posdespliegue](Modules/03.Entrega/scripts/PostScriptDeployment.sql) apunta explícitamente a `03.Entrega`, la base original del tablero. Elegir otra base en la misma instancia no alcanza para aislarlo. El perfil legado también apunta a la original y está configurado para recrearla: **no lo uses para esta prueba**.
+
+1. En Windows, fuera del Dev Container, necesitás LocalDB y `SqlPackage.exe`. Si ya los tenés, no hace falta reinstalarlos. Desde PowerShell, comprobá las instancias con `sqllocaldb info`. Creá una instancia nueva y exclusiva para esta prueba con `sqllocaldb create CodehouseDacpacSmoke` y luego `sqllocaldb start CodehouseDacpacSmoke`. Si ese nombre ya existe y no sabés a qué corresponde, no lo reutilices.
+2. Desde Git Bash, con `SqlPackage.exe` en el `PATH`, descargá y extraé el artefacto, y ejecutá:
+
+   ```bash
+   bash config/plan-03-entrega.sh "ruta/al/03.Entrega.dacpac" "./03-entrega-plan.sql"
+   ```
+
+3. Revisá el archivo generado. El destino fijo es `Codehouse03EntregaScratch` en `(localdb)\CodehouseDacpacSmoke`, no la instancia del tablero. El comando genera SQL con `Script`, deshabilita la recreación y omite los scripts previos y posteriores. **No ejecuta el archivo ni publica el DACPAC**; tampoco prueba la carga de datos de ejemplo ni el refresco de Power BI.
+
 # **Primera Entrega**
 
 ## **1\. Objetivos del Proyecto (Metodología SMART)**
