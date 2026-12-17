@@ -25,13 +25,21 @@ La compilación no publica el paquete ni prueba la ejecución de scripts posdesp
 El [script posdespliegue](Modules/03.Entrega/scripts/PostScriptDeployment.sql) apunta explícitamente a `03.Entrega`, la base original del tablero. Elegir otra base en la misma instancia no alcanza para aislarlo. El perfil legado también apunta a la original y está configurado para recrearla: **no lo uses para esta prueba**.
 
 1. En Windows, fuera del Dev Container, necesitás LocalDB y `SqlPackage.exe`. Si ya los tenés, no hace falta reinstalarlos. Desde PowerShell, comprobá las instancias con `sqllocaldb info`. Creá una instancia nueva y exclusiva para esta prueba con `sqllocaldb create CodehouseDacpacSmoke` y luego `sqllocaldb start CodehouseDacpacSmoke`. Si ese nombre ya existe y no sabés a qué corresponde, no lo reutilices.
-2. Desde Git Bash, con `SqlPackage.exe` en el `PATH`, descargá y extraé el artefacto, y ejecutá:
+2. En esa instancia de prueba, creá primero la base vacía `Codehouse03EntregaScratch`. Podés hacerlo desde SSMS conectado a `(localdb)\CodehouseDacpacSmoke`, o, si ya tenés `sqlcmd`, ejecutar desde PowerShell:
+
+   ```powershell
+   sqlcmd -S '(localdb)\CodehouseDacpacSmoke' -E -b -Q 'CREATE DATABASE [Codehouse03EntregaScratch]'
+   ```
+
+   No uses una base con datos ni ejecutes ese comando en la instancia del tablero. Con un destino inexistente, SqlPackage puede incluir `DROP DATABASE`; el script rechaza ese plan y no guarda la salida.
+
+3. Desde Git Bash, con `SqlPackage.exe` en el `PATH`, descargá y extraé el artefacto, y ejecutá:
 
    ```bash
    bash config/plan-03-entrega.sh "ruta/al/03.Entrega.dacpac" "./03-entrega-plan.sql"
    ```
 
-3. Revisá el archivo generado. El destino fijo es `Codehouse03EntregaScratch` en `(localdb)\CodehouseDacpacSmoke`, no la instancia del tablero. El comando genera SQL con `Script`, deshabilita la recreación y omite los scripts previos y posteriores. **No ejecuta el archivo ni publica el DACPAC**; tampoco prueba la carga de datos de ejemplo ni el refresco de Power BI.
+4. Revisá el archivo generado. El destino fijo es `Codehouse03EntregaScratch` en `(localdb)\CodehouseDacpacSmoke`, no la instancia del tablero. El comando genera SQL con `Script`, deshabilita la recreación y omite los scripts previos y posteriores. **No ejecuta el archivo ni publica el DACPAC**; tampoco prueba la carga de datos de ejemplo ni el refresco de Power BI.
 
 # **Primera Entrega**
 
